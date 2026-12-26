@@ -47,7 +47,8 @@ const { t, isZh, toggleLocale } = useLocale()
 const LOGO_URL = `${import.meta.env.BASE_URL}favicon.svg`
 const REPO_URL = 'https://github.com/LingXi-fur/pawboard'
 const DISCUSSIONS_URL = `${REPO_URL}/discussions`
-const ISSUES_URL = `${REPO_URL}/issues/new/choose`
+const FEEDBACK_URL = 'https://lingxi-fur.github.io/?app=pawboard#feedback'
+const HUB_URL = 'https://lingxi-fur.github.io/'
 
 const boardTitle = ref('我的兽设 / 外景灵感板')
 const bgTheme = ref<CanvasBgTheme>('dark-grid')
@@ -936,7 +937,7 @@ onUnmounted(() => {
           {{ t('+色卡', '+Swatch') }}
         </button>
         <span class="text-zinc-700">·</span>
-        <a :href="ISSUES_URL" target="_blank" rel="noopener noreferrer" class="text-amber-400 hover:underline font-bold">
+        <a :href="FEEDBACK_URL" target="_blank" rel="noopener noreferrer" class="text-amber-400 hover:underline font-bold">
           {{ t('反馈/许愿', 'Feedback') }}
         </a>
         <span class="text-zinc-700">·</span>
@@ -944,8 +945,8 @@ onUnmounted(() => {
           Discussions
         </a>
         <span class="text-zinc-700">·</span>
-        <a href="https://lingxi-fur.github.io/furkit/" target="_blank" rel="noopener noreferrer" class="hover:text-amber-300">
-          FurKit
+        <a :href="HUB_URL" target="_blank" rel="noopener noreferrer" class="hover:text-amber-300">
+          🐾 {{ t('全部开源项目', 'All Apps') }}
         </a>
       </div>
     </footer>
