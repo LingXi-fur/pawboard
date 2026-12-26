@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 💬 PawBoard 讨论与反馈区 (Discussions)
+    url: https://github.com/LingXi-fur/pawboard/discussions
+    about: 交流画师/毛摄/装师使用技巧、提功能建议或晒你的灵感板！
+  - name: 🌐 在线打开 PawBoard
+    url: https://lingxi-fur.github.io/pawboard/
+    about: 无需安装，浏览器即开即用（支持 Ctrl+V 粘贴图片）
+  - name: 🐾 同作者其他开源项目：FurKit / PawTuber / FurDex
+    url: https://github.com/LingXi-fur
+    about: 查看完整 Furry 开源项目家族
