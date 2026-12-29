@@ -7,6 +7,7 @@ import {
   parseBoardProjectJson,
   screenToWorld,
   serializeBoardProject,
+  serializeSwatchesToGpl,
   zoomAroundPoint,
 } from '../boardModel'
 
@@ -60,5 +61,16 @@ describe('PawBoard core geometry, masonry layout & project serialization', () =>
 
     expect(parseBoardProjectJson('{broken')).toBeNull()
     expect(parseBoardProjectJson('{"hello":1}')).toBeNull()
+  })
+
+  it('exports board color swatches to standard GIMP/Krita/Aseprite .gpl format', () => {
+    const items = createDemoMoodboard('./')
+    const gpl = serializeSwatchesToGpl('白茶狐配色板', items)
+    expect(gpl).not.toBeNull()
+    expect(gpl).toContain('GIMP Palette')
+    expect(gpl).toContain('Name: 白茶狐配色板')
+    expect(gpl).toMatch(/\d+\s+\d+\s+\d+\t/)
+
+    expect(serializeSwatchesToGpl('Empty', [])).toBeNull()
   })
 })

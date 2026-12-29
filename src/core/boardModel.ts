@@ -19,6 +19,7 @@ export interface ImageBoardItem extends BaseBoardItem {
   naturalHeight: number
   flipX: boolean
   grayscale: boolean
+  showGuides?: boolean
   opacity: number // 0.15 .. 1
 }
 
@@ -353,4 +354,32 @@ export function parseBoardProjectJson(raw: string): PawBoardProjectFile | null {
   } catch {
     return null
   }
+}
+
+/**
+ * Export all SwatchBoardItems on the moodboard into a standard GIMP/Krita/Aseprite `.gpl` palette file.
+ */
+export function serializeSwatchesToGpl(title: string, items: BoardItem[]): string | null {
+  const swatches = items.filter((i): i is SwatchBoardItem => i.kind === 'swatch')
+  if (swatches.length === 0) return null
+
+  const cleanName = (title || 'PawBoard Palette').replace(/[\r\n]+/g, ' ').trim()
+  const lines = [
+    'GIMP Palette',
+    `Name: ${cleanName}`,
+    'Columns: 4',
+    '# Exported by PawBoard (https://lingxi-fur.github.io/pawboard/)',
+  ]
+  for (const sw of swatches) {
+    const clean = sw.hex.replace(/^#/, '')
+    if (!/^[0-9a-fA-F]{6}$/.test(clean)) continue
+    const r = parseInt(clean.slice(0, 2), 16)
+    const g = parseInt(clean.slice(2, 4), 16)
+    const b = parseInt(clean.slice(4, 6), 16)
+    const label = (sw.label || sw.hex).replace(/[\r\n]+/g, ' ').trim()
+    lines.push(
+      `${String(r).padStart(3, ' ')} ${String(g).padStart(3, ' ')} ${String(b).padStart(3, ' ')}\t${label}`,
+    )
+  }
+  return lines.length > 4 ? `${lines.join('\n')}\n` : null
 }

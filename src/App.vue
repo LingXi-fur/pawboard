@@ -32,6 +32,7 @@ import {
   parseBoardProjectJson,
   screenToWorld,
   serializeBoardProject,
+  serializeSwatchesToGpl,
   zoomAroundPoint,
   type BoardItem,
   type BoardViewport,
@@ -57,6 +58,23 @@ const eyedropperMode = ref(false)
 const isDraggingFiles = ref(false)
 const toastText = ref('')
 const copiedHex = ref('')
+const shortcutsOpen = ref(false)
+
+function exportGplPalette() {
+  const gpl = serializeSwatchesToGpl(boardTitle.value, items.value)
+  if (!gpl) {
+    showToast(t('画板上还没有色卡！先按 I 键吸色或点击 +色卡', 'No swatches yet! Press I to eyedrop colors first.'))
+    return
+  }
+  const blob = new Blob([gpl], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${(boardTitle.value || 'PawBoard').replace(/[\\/:*?"<>|\s]+/g, '_')}.gpl`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1200)
+  showToast(t('🎨 已导出 .gpl 色板（可直接导入 Krita / GIMP / Aseprite）！', '🎨 Exported .gpl palette for Krita / GIMP / Aseprite!'))
+}
 
 const items = ref<BoardItem[]>(createDemoMoodboard(import.meta.env.BASE_URL))
 const selectedId = ref<string | null>(null)
@@ -488,6 +506,8 @@ function onKeydown(e: KeyboardEvent) {
       selectedItem.value.flipX = !selectedItem.value.flipX
     } else if (key === 'g' && selectedItem.value.kind === 'image') {
       selectedItem.value.grayscale = !selectedItem.value.grayscale
+    } else if (key === 't' && selectedItem.value.kind === 'image') {
+      selectedItem.value.showGuides = !selectedItem.value.showGuides
     } else if (key === 'r') {
       selectedItem.value.rotation = (selectedItem.value.rotation + 90) % 360
     } else if (key === 'l') {
@@ -499,6 +519,11 @@ function onKeydown(e: KeyboardEvent) {
     } else if (e.key === '[') {
       sendSelectedToBack()
     }
+  }
+  if (e.key === '?') {
+    shortcutsOpen.value = !shortcutsOpen.value
+  } else if (e.key === 'Escape' && shortcutsOpen.value) {
+    shortcutsOpen.value = false
   }
 }
 
@@ -587,6 +612,18 @@ onUnmounted(() => {
                   filter: item.grayscale || globalGrayscale ? 'grayscale(100%)' : undefined,
                 }"
               />
+              <!-- Optional Rule-of-Thirds & Center Composition Guide Overlay -->
+              <div
+                v-if="item.showGuides"
+                class="pointer-events-none absolute inset-0 rounded-xl overflow-hidden"
+              >
+                <div class="absolute top-0 bottom-0 left-1/3 w-px bg-amber-300/75 shadow-xs" />
+                <div class="absolute top-0 bottom-0 left-2/3 w-px bg-amber-300/75 shadow-xs" />
+                <div class="absolute left-0 right-0 top-1/3 h-px bg-amber-300/75 shadow-xs" />
+                <div class="absolute left-0 right-0 top-2/3 h-px bg-amber-300/75 shadow-xs" />
+                <div class="absolute top-0 bottom-0 left-1/2 w-px border-l border-dashed border-sky-300/70" />
+                <div class="absolute left-0 right-0 top-1/2 h-px border-t border-dashed border-sky-300/70" />
+              </div>
               <span
                 v-if="item.locked"
                 class="absolute top-2 right-2 p-1 rounded-lg bg-zinc-950/75 text-amber-400"
@@ -822,6 +859,15 @@ onUnmounted(() => {
           <Contrast class="w-3.5 h-3.5" />
           {{ t('灰度', 'Gray') }}
         </button>
+        <button
+          type="button"
+          class="inline-flex items-center gap-1 px-2 py-1 rounded-lg font-bold cursor-pointer"
+          :class="selectedItem.showGuides ? 'bg-sky-400 text-zinc-950' : 'hover:bg-zinc-800'"
+          :title="t('三分构图 & 中线辅助网 (T)', 'Rule-of-Thirds & Center Guides (T)')"
+          @click="selectedItem.showGuides = !selectedItem.showGuides"
+        >
+          # {{ t('构图网', 'Grid') }}
+        </button>
         <label class="inline-flex items-center gap-1.5 px-2 text-[11px] font-bold">
           <span>{{ Math.round(selectedItem.opacity * 100) }}%</span>
           <input v-model.number="selectedItem.opacity" type="range" min="0.2" max="1" step="0.05" class="w-16 accent-amber-400" />
@@ -937,6 +983,23 @@ onUnmounted(() => {
           {{ t('+色卡', '+Swatch') }}
         </button>
         <span class="text-zinc-700">·</span>
+        <button
+          type="button"
+          class="hover:text-emerald-300 font-semibold cursor-pointer"
+          :title="t('导出 Krita / GIMP / Aseprite 通用 .gpl 色板文件', 'Export .gpl palette for Krita/GIMP/Aseprite')"
+          @click="exportGplPalette"
+        >
+          {{ t('导出 .GPL 色板', 'Export .GPL') }}
+        </button>
+        <span class="text-zinc-700">·</span>
+        <button
+          type="button"
+          class="hover:text-white font-semibold cursor-pointer"
+          @click="shortcutsOpen = !shortcutsOpen"
+        >
+          {{ t('快捷键 (?)', 'Keys (?)') }}
+        </button>
+        <span class="text-zinc-700">·</span>
         <a :href="FEEDBACK_URL" target="_blank" rel="noopener noreferrer" class="text-amber-400 hover:underline font-bold">
           {{ t('反馈/许愿', 'Feedback') }}
         </a>
@@ -950,5 +1013,31 @@ onUnmounted(() => {
         </a>
       </div>
     </footer>
+
+    <!-- KEYBOARD SHORTCUTS CHEAT-SHEET MODAL -->
+    <div
+      v-if="shortcutsOpen"
+      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs"
+      @click.self="shortcutsOpen = false"
+    >
+      <div class="w-full max-w-md rounded-2xl bg-zinc-900 border border-zinc-700 p-5 text-xs text-zinc-200 space-y-3 shadow-2xl">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-extrabold text-white">⌨️ {{ t('PawBoard 快捷键速查', 'Keyboard Shortcuts') }}</h3>
+          <button type="button" class="text-zinc-400 hover:text-white cursor-pointer" @click="shortcutsOpen = false">✕</button>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="px-2.5 py-1.5 rounded-lg bg-zinc-950/70 flex justify-between"><span>{{ t('贴剪贴板图', 'Paste Image') }}</span><kbd class="font-mono text-amber-400">⌘V / Ctrl+V</kbd></div>
+          <div class="px-2.5 py-1.5 rounded-lg bg-zinc-950/70 flex justify-between"><span>{{ t('水平镜像', 'Flip X') }}</span><kbd class="font-mono text-amber-400">H</kbd></div>
+          <div class="px-2.5 py-1.5 rounded-lg bg-zinc-950/70 flex justify-between"><span>{{ t('灰度明度检查', 'Grayscale') }}</span><kbd class="font-mono text-amber-400">G / Shift+G</kbd></div>
+          <div class="px-2.5 py-1.5 rounded-lg bg-zinc-950/70 flex justify-between"><span>{{ t('三分构图网', 'Thirds Grid') }}</span><kbd class="font-mono text-amber-400">T</kbd></div>
+          <div class="px-2.5 py-1.5 rounded-lg bg-zinc-950/70 flex justify-between"><span>{{ t('点图吸色', 'Eyedropper') }}</span><kbd class="font-mono text-amber-400">I</kbd></div>
+          <div class="px-2.5 py-1.5 rounded-lg bg-zinc-950/70 flex justify-between"><span>{{ t('一键整齐排布', 'Masonry Pack') }}</span><kbd class="font-mono text-amber-400">P</kbd></div>
+          <div class="px-2.5 py-1.5 rounded-lg bg-zinc-950/70 flex justify-between"><span>{{ t('旋转 90°', 'Rotate 90°') }}</span><kbd class="font-mono text-amber-400">R</kbd></div>
+          <div class="px-2.5 py-1.5 rounded-lg bg-zinc-950/70 flex justify-between"><span>{{ t('锁定位置', 'Lock Item') }}</span><kbd class="font-mono text-amber-400">L</kbd></div>
+          <div class="px-2.5 py-1.5 rounded-lg bg-zinc-950/70 flex justify-between"><span>{{ t('新建便签', 'Add Note') }}</span><kbd class="font-mono text-amber-400">N</kbd></div>
+          <div class="px-2.5 py-1.5 rounded-lg bg-zinc-950/70 flex justify-between"><span>{{ t('复制选中项', 'Duplicate') }}</span><kbd class="font-mono text-amber-400">D</kbd></div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
