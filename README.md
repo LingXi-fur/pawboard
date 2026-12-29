@@ -8,12 +8,21 @@
 
 [![Live App](https://img.shields.io/badge/🌐_在线打开画板-lingxi--fur.github.io%2Fpawboard-f59e0b?style=for-the-badge)](https://lingxi-fur.github.io/pawboard/)
 [![GitHub Release](https://img.shields.io/github/v/release/LingXi-fur/pawboard?style=for-the-badge&color=059669)](https://github.com/LingXi-fur/pawboard/releases)
-[![Unit Tests](https://img.shields.io/badge/Tests-4_Passed-10b981?style=for-the-badge&logo=vitest&logoColor=white)](#%E6%9C%AC%E5%9C%B0%E5%BC%80%E5%8F%91)
+[![Unit Tests](https://img.shields.io/badge/Tests-Vitest-10b981?style=for-the-badge&logo=vitest&logoColor=white)](#%E6%9C%AC%E5%9C%B0%E5%BC%80%E5%8F%91)
 [![License: MIT](https://img.shields.io/badge/License-MIT-2563eb?style=for-the-badge)](./LICENSE)
 
 [简体中文](./README.md) · [English](./README_EN.md) · [💬 交流与建议 Discussions](https://github.com/LingXi-fur/pawboard/discussions) · [🐛 反馈 Bug / 许愿](https://github.com/LingXi-fur/pawboard/issues/new/choose)
 
 </div>
+
+## v1.2 给画师准备参考
+
+1. 打开「约稿单」，可新建空白画板。拖放、选择或粘贴图片，手机支持双指缩放和底部缩放按钮。
+2. 填写用途、必须保留的特征、避雷项、署名和发布范围。取消勾选只供自己参考的图片、便签或色卡。
+3. 核对文字预览。可复制说明，或保存 TXT、PNG 合图、GPL 色板。三种交接输出都会排除「仅自己」项目。文字只列图片数量，不包含源文件名。标题、填写的说明与所选素材仍需自行核对。
+4. 刷新前保存完整工程 `_private.pawboard.json`。它包含上传的缩放图片、私用素材与整份说明，请自己留存。导入工程、新建或删除素材后可在约稿单切回前一版，保留最近一次操作前的快照。
+
+导入只读取内嵌 PNG、JPEG、WebP 和工具自带的三张参考图。若文件中包含外部图片网址，请先将图片作为本地文件添加到画板。
 
 ---
 

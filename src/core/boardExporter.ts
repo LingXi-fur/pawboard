@@ -1,3 +1,4 @@
+import { visibleItems } from './handoff'
 import { computeBoardBounds, type BoardItem } from './boardModel'
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
@@ -37,7 +38,7 @@ export async function fileToPortableDataUrl(
     if (!ctx) throw new Error('Canvas 2D unavailable')
     ctx.drawImage(img, 0, 0, w, h)
 
-    const isPng = file.type === 'image/png'
+    const isPng = file.type === 'image/png' || file.type === 'image/webp'
     const dataUrl = isPng ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.9)
     return { dataUrl, width: w, height: h }
   } finally {
@@ -89,7 +90,8 @@ export async function renderBoardToPngBlob(
   globalGrayscale = false,
   maxOutputEdge = 2400,
 ): Promise<Blob> {
-  const bounds = computeBoardBounds(items)
+  const shared = visibleItems(items)
+  const bounds = computeBoardBounds(shared)
   if (!bounds) throw new Error('Board is empty')
 
   const pad = 48
@@ -112,7 +114,7 @@ export async function renderBoardToPngBlob(
   ctx.scale(scale, scale)
   ctx.translate(-bounds.minX + pad, -bounds.minY + pad)
 
-  const ordered = [...items].sort((a, b) => a.zIndex - b.zIndex)
+  const ordered = shared.sort((a, b) => a.zIndex - b.zIndex)
   for (const item of ordered) {
     ctx.save()
     const cx = item.x + item.width / 2
@@ -122,6 +124,7 @@ export async function renderBoardToPngBlob(
 
     if (item.kind === 'image') {
       const img = await loadImage(item.src)
+      if (!img) throw new Error('Missing reference')
       if (img) {
         ctx.globalAlpha = item.opacity
         if (item.grayscale || globalGrayscale) ctx.filter = 'grayscale(100%)'

@@ -23,6 +23,7 @@ import {
   Unlock,
 } from 'lucide-vue-next'
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { fields, buildBrief, visibleItems, readBrief, type Brief } from './core/handoff'
 import { fileToPortableDataUrl, renderBoardToPngBlob } from './core/boardExporter'
 import {
   autoArrangeMasonry,
@@ -61,7 +62,7 @@ const copiedHex = ref('')
 const shortcutsOpen = ref(false)
 
 function exportGplPalette() {
-  const gpl = serializeSwatchesToGpl(boardTitle.value, items.value)
+  const gpl = serializeSwatchesToGpl(boardTitle.value, sharing.value)
   if (!gpl) {
     showToast(t('画板上还没有色卡！先按 I 键吸色或点击 +色卡', 'No swatches yet! Press I to eyedrop colors first.'))
     return
@@ -86,6 +87,70 @@ const projectInputRef = ref<HTMLInputElement | null>(null)
 
 const selectedItem = computed(() => items.value.find((i) => i.id === selectedId.value) ?? null)
 const orderedItems = computed(() => [...items.value].sort((a, b) => a.zIndex - b.zIndex))
+const brief = ref(readBrief())
+const handoff = ref<HTMLDialogElement | null>(null)
+const handoffOpen = ref(false)
+const sharing = computed(() => visibleItems(items.value))
+const briefPreview = computed(() => buildBrief(boardTitle.value, brief.value, items.value, isZh.value))
+const previewEl = ref<HTMLTextAreaElement | null>(null)
+const handoffNotice = ref('')
+const exporting = ref(false)
+const canRestore = ref(false)
+let lastBoard: { title: string; items: BoardItem[]; brief: Brief; theme: CanvasBgTheme } | null = null
+let boardRevision = 0
+
+function openHandoff() {
+  handoffOpen.value = true
+  handoffNotice.value = ''
+  handoff.value?.showModal()
+}
+function checkpoint() {
+  lastBoard = {
+    title: boardTitle.value, items: items.value.map(i => ({ ...i })), brief: { ...brief.value }, theme: bgTheme.value,
+  }
+  canRestore.value = true
+}
+function restoreBoard() {
+  if (!lastBoard) return
+  boardRevision++
+  const old = lastBoard
+  checkpoint()
+  items.value = old.items
+  bgTheme.value = old.theme
+  boardTitle.value = old.title
+  brief.value = old.brief
+  selectedId.value = null
+  handoff.value?.close()
+  fitAllToScreen()
+}
+function newBoard() {
+  checkpoint()
+  boardRevision++
+  items.value = []
+  brief.value = readBrief()
+  boardTitle.value = t('我的约稿参考', 'My references')
+  selectedId.value = null
+  fitAllToScreen()
+  handoff.value?.close()
+  showToast(t('已新建空画板，可在「约稿单」切回刚才的画板。', 'Blank board ready. Revert from Brief.'))
+}
+async function copyBrief() {
+  try {
+    await navigator.clipboard.writeText(briefPreview.value)
+    handoffNotice.value = t('已复制文字说明，图片请另存合图。', 'Text copied. Download the PNG separately.')
+  } catch {
+    previewEl.value?.select()
+    handoffNotice.value = t('已选中文字，请手动复制。', 'Select and copy the text manually.')
+  }
+}
+function saveBrief() {
+  triggerDownload(new Blob([briefPreview.value], { type:'text/plain;charset=utf-8' }), 'PawBoard-brief.txt')
+}
+function zoomBy(factor: number) {
+  const el = stageRef.value
+  if (el) Object.assign(viewport, zoomAroundPoint(viewport, el.clientWidth / 2, el.clientHeight / 2, viewport.zoom * factor))
+}
+
 const maxZ = computed(() => items.value.reduce((acc, cur) => Math.max(acc, cur.zIndex), 1))
 
 const bgMeta = computed(() => CANVAS_BG_META[bgTheme.value])
@@ -106,6 +171,7 @@ const stageStyle = computed(() => {
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null
 function showToast(msg: string) {
+  if (handoff.value?.open) handoffNotice.value = msg
   toastText.value = msg
   if (toastTimer) clearTimeout(toastTimer)
   toastTimer = setTimeout(() => (toastText.value = ''), 2600)
@@ -126,6 +192,8 @@ async function addImageFiles(files: FileList | File[], dropScreenPt?: { x: numbe
   const valid = Array.from(files).filter((f) => f.type.startsWith('image/'))
   if (!valid.length) return
 
+  let added = 0
+  const revision = boardRevision
   const anchor = dropScreenPt
     ? screenToWorld(dropScreenPt.x, dropScreenPt.y, viewport)
     : getViewportCenterWorld()
@@ -134,6 +202,7 @@ async function addImageFiles(files: FileList | File[], dropScreenPt?: { x: numbe
     const file = valid[i]
     try {
       const { dataUrl, width, height } = await fileToPortableDataUrl(file, 1600)
+      if (revision !== boardRevision) return
       const scale = Math.min(1, 360 / Math.max(width, height))
       const cardW = Math.max(120, Math.round(width * scale))
       const cardH = Math.max(120, Math.round(height * scale))
@@ -157,11 +226,12 @@ async function addImageFiles(files: FileList | File[], dropScreenPt?: { x: numbe
       }
       items.value.push(item)
       selectedId.value = item.id
+      added++
     } catch {
       // skip invalid file
     }
   }
-  showToast(t(`已添加 ${valid.length} 张参考图到画板`, `Added ${valid.length} image(s)`))
+  showToast(t('已添加 ' + added + ' / ' + valid.length + ' 张参考图', 'Added ' + added + ' / ' + valid.length + ' images'))
 }
 
 function addStickyNote() {
@@ -176,7 +246,7 @@ function addStickyNote() {
     rotation: 0,
     locked: false,
     zIndex: maxZ.value + 1,
-    text: t('✏️ 双击或在底部栏编辑备注（例：左耳缺口、外景光位参考）', '✏️ Edit your reference note here...'),
+    text: '',
     bgColor: '#FEF3C7',
     textColor: '#292524',
   }
@@ -216,6 +286,21 @@ let origItemW = 0
 let origItemH = 0
 let activeItemRef: BoardItem | null = null
 const spacePressed = ref(false)
+
+const touches = new Map<number, { x: number; y: number }>()
+function touchPair() {
+  const [a,b] = [...touches.values()]
+  return { x: (a.x+b.x)/2, y: (a.y+b.y)/2, size: Math.max(1, Math.hypot(a.x-b.x,a.y-b.y)) }
+}
+function trackTouches(e: PointerEvent) {
+  if (e.pointerType !== 'touch') return
+  if (touches.size < 2) touches.set(e.pointerId, { x:e.clientX, y:e.clientY })
+  if (touches.size > 1) {
+    interaction = 'none'
+    activeItemRef = null
+    e.stopPropagation()
+  }
+}
 
 function onStagePointerDown(e: PointerEvent) {
   if (e.button === 1 || spacePressed.value || e.target === stageRef.value) {
@@ -298,6 +383,18 @@ function onResizeHandleDown(item: BoardItem, e: PointerEvent) {
 }
 
 function onWindowPointerMove(e: PointerEvent) {
+  if (touches.has(e.pointerId)) {
+    const start = touches.size === 2 ? touchPair() : null
+    touches.set(e.pointerId, { x:e.clientX, y:e.clientY })
+    if (start) {
+      const end = touchPair()
+      const next = zoomAroundPoint(viewport, start.x, start.y, viewport.zoom * end.size / start.size)
+      viewport.zoom = next.zoom
+      viewport.panX = next.panX + end.x - start.x
+      viewport.panY = next.panY + end.y - start.y
+      return
+    }
+  }
   if (interaction === 'none') return
   const dx = e.clientX - dragStartX
   const dy = e.clientY - dragStartY
@@ -322,7 +419,12 @@ function onWindowPointerMove(e: PointerEvent) {
   }
 }
 
-function onWindowPointerUp() {
+function onWindowPointerUp(e: Event) {
+  if ('pointerId' in e) touches.delete(Number(e.pointerId))
+  else {
+    touches.clear()
+    spacePressed.value = false
+  }
   interaction = 'none'
   activeItemRef = null
 }
@@ -342,12 +444,11 @@ function onStageWheel(e: WheelEvent) {
 // --- Toolbar & Keyboard Commands ---
 function fitAllToScreen() {
   const el = stageRef.value
-  const fit = computeFitViewport(
-    items.value,
-    el?.clientWidth || window.innerWidth,
-    el?.clientHeight || window.innerHeight,
-    92,
-  )
+  const width = el?.clientWidth || window.innerWidth
+  const height = el?.clientHeight || window.innerHeight
+  const compact = width < 715
+  const fit = computeFitViewport(items.value, width, compact ? Math.max(100, height - 230) : height, compact ? 18 : 92)
+  if (compact) fit.panY += 148
   viewport.panX = fit.panX
   viewport.panY = fit.panY
   viewport.zoom = fit.zoom
@@ -361,6 +462,7 @@ function tidyMasonry() {
 
 function deleteSelected() {
   if (!selectedItem.value) return
+  checkpoint()
   items.value = items.value.filter((i) => i.id !== selectedItem.value!.id)
   selectedId.value = null
 }
@@ -409,26 +511,31 @@ function triggerDownload(blob: Blob, filename: string) {
 }
 
 async function exportMoodboardPng() {
-  if (!items.value.length) return
+  if (!sharing.value.length) return showToast(t('没有可导出的素材。', 'No included items.'))
+  if (exporting.value) return
+  exporting.value = true
   try {
     showToast(t('正在本地渲染 2400px 高清合图...', 'Rendering 2400px moodboard PNG...'))
-    const blob = await renderBoardToPngBlob(items.value, bgMeta.value.hex, globalGrayscale.value, 2400)
+    const snapshot = sharing.value.map(i => ({ ...i }))
+    const blob = await renderBoardToPngBlob(snapshot, bgMeta.value.hex, globalGrayscale.value, 2400)
     const safe = (boardTitle.value || 'PawBoard').replace(/[\\/:*?"<>|\s]+/g, '_')
     triggerDownload(blob, `${safe}_Moodboard.png`)
     showToast(t('✅ 高清灵感板 PNG 导出成功！', '✅ Exported HD PNG!'))
   } catch {
-    showToast(t('导出失败，请重试', 'Export failed'))
+    showToast(t('导出失败，请检查参考图能否显示。', 'Export failed. Check the reference images.'))
+  } finally {
+    exporting.value = false
   }
 }
 
 function saveProjectFile() {
-  const json = serializeBoardProject(boardTitle.value, bgTheme.value, items.value)
+  const json = serializeBoardProject(boardTitle.value, bgTheme.value, items.value, brief.value)
   const safe = (boardTitle.value || 'PawBoard').replace(/[\\/:*?"<>|\s]+/g, '_')
   triggerDownload(
     new Blob([json], { type: 'application/json;charset=utf-8' }),
-    `${safe}.pawboard.json`,
+    `${safe}_private.pawboard.json`,
   )
-  showToast(t('💾 已保存单文件工程 (.pawboard.json)', '💾 Saved .pawboard.json project!'))
+  showToast(t('已保存完整工程，包含私用素材，请自己保管。', 'Full project includes private items. Keep it safe.'))
 }
 
 async function onLoadProjectFile(e: Event) {
@@ -436,11 +543,15 @@ async function onLoadProjectFile(e: Event) {
   const file = input.files?.[0]
   input.value = ''
   if (!file) return
-  const parsed = parseBoardProjectJson(await file.text())
+  const raw = await file.text().catch(() => '')
+  const parsed = parseBoardProjectJson(raw)
   if (!parsed) {
     showToast(t('无效的 .pawboard.json 文件', 'Invalid .pawboard.json file'))
     return
   }
+  checkpoint()
+  boardRevision++
+  brief.value = parsed.brief ?? readBrief()
   boardTitle.value = parsed.title
   bgTheme.value = parsed.bgTheme
   items.value = parsed.items
@@ -450,6 +561,7 @@ async function onLoadProjectFile(e: Event) {
 }
 
 function onPaste(e: ClipboardEvent) {
+  if (handoff.value?.open) return
   const target = e.target as HTMLElement | null
   if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return
   const clipItems = Array.from(e.clipboardData?.items ?? [])
@@ -464,6 +576,7 @@ function onPaste(e: ClipboardEvent) {
 }
 
 function onDropFiles(e: DragEvent) {
+  if (handoff.value?.open) return
   isDraggingFiles.value = false
   if (e.dataTransfer?.files?.length) {
     const rect = stageRef.value?.getBoundingClientRect()
@@ -475,8 +588,10 @@ function onDropFiles(e: DragEvent) {
 }
 
 function onKeydown(e: KeyboardEvent) {
+  if (handoff.value?.open || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
   const target = e.target as HTMLElement | null
   const isTyping = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')
+  if (target?.closest('button,select,a,dialog') && [' ', 'Enter'].includes(e.key)) return
   if (e.code === 'Space' && !isTyping) {
     e.preventDefault()
     spacePressed.value = true
@@ -534,6 +649,8 @@ function onKeyup(e: KeyboardEvent) {
 onMounted(() => {
   window.addEventListener('pointermove', onWindowPointerMove)
   window.addEventListener('pointerup', onWindowPointerUp)
+  window.addEventListener('pointercancel', onWindowPointerUp)
+  window.addEventListener('blur', onWindowPointerUp)
   window.addEventListener('paste', onPaste)
   window.addEventListener('keydown', onKeydown)
   window.addEventListener('keyup', onKeyup)
@@ -543,6 +660,8 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('pointermove', onWindowPointerMove)
   window.removeEventListener('pointerup', onWindowPointerUp)
+  window.removeEventListener('pointercancel', onWindowPointerUp)
+  window.removeEventListener('blur', onWindowPointerUp)
   window.removeEventListener('paste', onPaste)
   window.removeEventListener('keydown', onKeydown)
   window.removeEventListener('keyup', onKeyup)
@@ -559,12 +678,13 @@ onUnmounted(() => {
   >
     <!-- INFINITE CANVAS STAGE -->
     <div
-      ref="stageRef"
+      ref="stageRef" data-stage
       class="w-full h-full relative overflow-hidden"
       :class="[
         eyedropperMode ? 'cursor-crosshair' : spacePressed ? 'cursor-grab' : 'cursor-default',
       ]"
       :style="stageStyle"
+      @pointerdown.capture="trackTouches"
       @pointerdown="onStagePointerDown"
       @wheel="onStageWheel"
     >
@@ -578,7 +698,7 @@ onUnmounted(() => {
         <div
           v-for="item in orderedItems"
           :key="item.id"
-          class="absolute group"
+          class="absolute group" :data-board-id="item.id"
           :style="{
             left: `${item.x}px`,
             top: `${item.y}px`,
@@ -589,6 +709,7 @@ onUnmounted(() => {
           }"
           @pointerdown="(e) => onItemPointerDown(item, e)"
         >
+          <span v-if="item.private" class="private-pill">{{ t('仅自己', 'Private') }}</span>
           <!-- Selection Ring -->
           <div
             class="w-full h-full rounded-xl transition-shadow relative"
@@ -643,7 +764,7 @@ onUnmounted(() => {
                   <Lock v-if="item.locked" class="w-3 h-3" />
                 </div>
                 <textarea
-                  v-model="item.text"
+                  v-model="item.text" :placeholder="t('写下参考说明…', 'Add a note…')"
                   :readonly="item.locked"
                   class="flex-1 w-full bg-transparent resize-none text-xs font-semibold leading-relaxed focus:outline-none"
                 />
@@ -702,18 +823,21 @@ onUnmounted(() => {
         <span class="font-extrabold text-sm text-white tracking-tight">PawBoard</span>
         <span class="text-zinc-600">/</span>
         <input
-          v-model="boardTitle"
+          v-model="boardTitle" :aria-label="t('画板标题', 'Board title')"
           type="text"
           class="w-36 sm:w-44 bg-transparent text-xs font-bold text-zinc-200 focus:text-white focus:outline-none truncate"
         />
       </div>
 
+      <button type="button" @click="openHandoff" data-brief class="brief-launch">
+        {{ t('约稿单', 'Brief') }}
+      </button>
       <!-- Center Tools -->
       <div class="pointer-events-auto flex flex-wrap items-center gap-1 px-2 py-1.5 rounded-2xl bg-zinc-900/90 border border-zinc-700/80 shadow-xl backdrop-blur-md text-xs">
         <button
           type="button"
           class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-extrabold transition cursor-pointer"
-          @click="imageInputRef?.click()"
+          :aria-label="t('添加图片', 'Add image')" @click="imageInputRef?.click()"
         >
           <ImagePlus class="w-3.5 h-3.5" />
           <span class="hidden sm:inline">{{ t('贴图 (⌘V)', 'Add Image') }}</span>
@@ -785,7 +909,7 @@ onUnmounted(() => {
         <button
           type="button"
           class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold transition cursor-pointer"
-          @click="exportMoodboardPng"
+          :aria-label="t('导出合图，排除私用项', 'Export included items as PNG')" :disabled="exporting" @click="exportMoodboardPng"
         >
           <Download class="w-3.5 h-3.5" />
           <span class="hidden sm:inline">{{ t('导出合图', 'PNG') }}</span>
@@ -794,7 +918,7 @@ onUnmounted(() => {
         <button
           type="button"
           class="p-1.5 rounded-xl hover:bg-zinc-800 text-zinc-300 cursor-pointer"
-          :title="t('保存 .pawboard.json 工程文件', 'Save .pawboard.json')"
+          :title="t('保存完整工程，含私用项', 'Save full project including private items')" data-project
           @click="saveProjectFile"
         >
           <Save class="w-3.5 h-3.5" />
@@ -834,9 +958,13 @@ onUnmounted(() => {
 
     <!-- FLOATING SELECTED ITEM INSPECTOR (Bottom Center) -->
     <div
-      v-if="selectedItem"
+      v-if="selectedItem" data-inspector
       class="fixed bottom-12 left-1/2 -translate-x-1/2 z-30 flex flex-wrap items-center gap-1.5 px-3 py-2 rounded-2xl bg-zinc-900/95 border border-amber-400/50 shadow-2xl backdrop-blur-md text-xs text-zinc-200 max-w-[95vw]"
     >
+      <button type="button" data-private :aria-pressed="!!selectedItem.private" class="privacy-toggle"
+        @click="selectedItem.private = !selectedItem.private">
+        {{ selectedItem.private ? t('仅自己', 'Private') : t('随图导出', 'Included') }}
+      </button>
       <!-- Image specific controls -->
       <template v-if="selectedItem.kind === 'image'">
         <button
@@ -957,10 +1085,63 @@ onUnmounted(() => {
       </button>
     </div>
 
+    <dialog ref="handoff" class="handoff" @close="handoffOpen = !!handoff?.open" aria-labelledby="handoff-title">
+      <div class="handoff-head">
+        <h2 id="handoff-title">{{ t('约稿交接单', 'Commission brief') }}</h2>
+        <button type="button" @click="handoff?.close()" data-close>{{ t('返回画板', 'Back') }}</button>
+      </div>
+      <div v-if="handoffOpen" class="brief-columns">
+        <div>
+          <label class="brief-field">
+            {{ t('画板标题', 'Title') }}
+            <input v-model="boardTitle" maxlength="100" data-title />
+          </label>
+          <label v-for="f in fields" :key="f.key" class="brief-field">
+            {{ t(f.zh, f.en) }}
+            <textarea v-model="brief[f.key]" :data-field="f.key" :placeholder="t(f.hint, f.example)" rows="2" maxlength="800" />
+          </label>
+        </div>
+        <div>
+          <h3>{{ t('选入交接的素材', 'Included references') }} · {{ sharing.length }} / {{ items.length }}</h3>
+          <p>{{ t('取消勾选改为仅自己，文字、合图和色板都会跳过它。', 'Uncheck to exclude an item from text, PNG and palette.') }}</p>
+          <div class="handoff-list">
+            <label v-for="item in items" :key="item.id">
+              <input type="checkbox" :data-include="item.id" :checked="!item.private" :disabled="exporting"
+                @change="item.private = !($event.target as HTMLInputElement).checked" />
+              <img v-if="item.kind === 'image'" :src="item.src" alt="" loading="lazy" />
+              <span v-if="item.kind === 'swatch'" class="swatch-sample" :style="{backgroundColor: item.hex}"></span>
+              <span class="truncate">{{ item.kind === 'note' ? item.text || t('空便签','Empty note') : item.label || t('未命名','Untitled') }}</span>
+            </label>
+            <p v-if="!items.length">{{ t('尚无素材，可以先写说明。', 'Empty board. Add notes or use the brief alone.') }}</p>
+          </div>
+          <label class="brief-field">
+            {{ t('将要复制的文字', 'Text preview') }}
+            <textarea ref="previewEl" readonly :value="briefPreview" rows="6" data-preview />
+          </label>
+          <div class="brief-buttons">
+            <button type="button" @click="copyBrief" data-copy class="bright">{{ t('复制说明', 'Copy') }}</button>
+            <button type="button" @click="saveBrief" data-text>{{ t('存为 TXT','Save TXT') }}</button>
+            <button type="button" :disabled="!sharing.length || exporting" @click="exportMoodboardPng" data-png>{{ t('导出合图','Save PNG') }}</button>
+            <button type="button" :disabled="!sharing.some(i => i.kind === 'swatch')" @click="exportGplPalette" data-gpl>{{ t('色板 GPL','Palette GPL') }}</button>
+          </div>
+          <p role="status" class="text-amber-300">{{ handoffNotice }}</p>
+          <div class="local-only">
+            <h3>{{ t('自己留存', 'For your files') }}</h3>
+            <p>{{ t('完整工程包含未勾选素材和本次说明。刷新前请保存，发给画师请选上方的交接文件。', 'The project includes private items and the brief. Save before reloading. Use the exports above to share.') }}</p>
+            <div class="brief-buttons">
+              <button type="button" @click="saveProjectFile" data-full>{{ t('保存完整工程', 'Save project') }}</button>
+              <button type="button" @click="newBoard" data-new>{{ t('新建空白画板', 'New blank board') }}</button>
+              <button type="button" v-if="canRestore" @click="restoreBoard" data-revert>{{ t('切回上一版', 'Previous board') }}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </dialog>
+
     <!-- TOAST NOTICE -->
     <div
       v-if="toastText"
-      class="fixed top-20 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-full bg-amber-500 text-zinc-950 text-xs font-extrabold shadow-xl"
+      class="pointer-events-none fixed top-20 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-full bg-amber-500 text-zinc-950 text-xs font-extrabold shadow-xl"
     >
       {{ toastText }}
     </div>
@@ -968,7 +1149,9 @@ onUnmounted(() => {
     <!-- BOTTOM HUD & COMMUNITY LINKS -->
     <footer class="fixed bottom-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 text-[11px] pointer-events-none">
       <div class="pointer-events-auto flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-900/85 border border-zinc-700/70 text-zinc-300 backdrop-blur-md">
-        <span class="font-mono font-bold text-amber-400">{{ Math.round(viewport.zoom * 100) }}%</span>
+        <button type="button" :aria-label="t('缩小','Zoom out')" class="zoom-key" @click="zoomBy(.8)">−</button>
+        <span class="font-mono font-bold text-amber-400" data-zoom>{{ Math.round(viewport.zoom * 100) }}%</span>
+        <button type="button" :aria-label="t('放大','Zoom in')" class="zoom-key" @click="zoomBy(1.25)">+</button>
         <span class="text-zinc-600">·</span>
         <span>{{ t(`${items.length} 项 · 滚轮缩放 · 拖空白平移 · ⌘V 直接贴图`, `${items.length} items · Scroll zoom · Drag bg to pan · Ctrl/⌘V paste`) }}</span>
       </div>

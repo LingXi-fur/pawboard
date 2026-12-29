@@ -1,6 +1,9 @@
+import { readBrief, type Brief } from './handoff'
+
 export type CanvasBgTheme = 'dark-grid' | 'neutral-grey' | 'pure-dark' | 'cream-paper'
 
 export interface BaseBoardItem {
+  private?: boolean
   id: string
   x: number
   y: number
@@ -54,6 +57,7 @@ export interface BoardBounds {
 }
 
 export interface PawBoardProjectFile {
+  brief?: Brief
   version: 1
   title: string
   bgTheme: CanvasBgTheme
@@ -121,10 +125,13 @@ export function computeBoardBounds(items: BoardItem[]): BoardBounds | null {
   let maxY = -Infinity
 
   for (const it of items) {
-    if (it.x < minX) minX = it.x
-    if (it.y < minY) minY = it.y
-    if (it.x + it.width > maxX) maxX = it.x + it.width
-    if (it.y + it.height > maxY) maxY = it.y + it.height
+    const angle = it.rotation * Math.PI / 180
+    const dx = (Math.abs(Math.cos(angle)) * it.width + Math.abs(Math.sin(angle)) * it.height - it.width) / 2
+    const dy = (Math.abs(Math.cos(angle)) * it.height + Math.abs(Math.sin(angle)) * it.width - it.height) / 2
+    minX = Math.min(minX, it.x - dx)
+    minY = Math.min(minY, it.y - dy)
+    maxX = Math.max(maxX, it.x + it.width + dx)
+    maxY = Math.max(maxY, it.y + it.height + dy)
   }
 
   return {
@@ -259,6 +266,7 @@ export function createDemoMoodboard(baseUrl = './'): BoardItem[] {
     },
     {
       id: 'demo-note-1',
+      private: true,
       kind: 'note',
       x: 40,
       y: 404,
@@ -317,8 +325,10 @@ export function serializeBoardProject(
   title: string,
   bgTheme: CanvasBgTheme,
   items: BoardItem[],
+  brief?: Brief,
 ): string {
   const payload: PawBoardProjectFile = {
+    brief,
     version: 1,
     title: title.trim() || 'PawBoard Moodboard',
     bgTheme,
@@ -332,24 +342,37 @@ export function parseBoardProjectJson(raw: string): PawBoardProjectFile | null {
   try {
     const parsed = JSON.parse(raw) as Partial<PawBoardProjectFile>
     if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.items)) return null
-    const validItems = parsed.items.filter(
-      (it): it is BoardItem =>
-        Boolean(
-          it &&
-            typeof it.id === 'string' &&
-            typeof it.x === 'number' &&
-            typeof it.y === 'number' &&
-            (it.kind === 'image' || it.kind === 'note' || it.kind === 'swatch'),
-        ),
-    )
+    if ((parsed.version != null && parsed.version !== 1) || parsed.items.length > 2000) return null
+    const ids = new Set<string>()
+    for (const it of parsed.items) {
+      if (!it || typeof it.id !== 'string' || !it.id || ids.has(it.id)) return null
+      ids.add(it.id)
+      if (![it.x, it.y, it.zIndex, it.rotation, it.width, it.height].every(Number.isFinite)
+        || it.width <= 0 || it.height <= 0 || typeof it.locked !== 'boolean'
+        || (it.private != null && typeof it.private !== 'boolean')) return null
+      const color = (value: unknown) => typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value)
+      if (it.kind === 'image') {
+        if (typeof it.src !== 'string' || typeof it.label !== 'string' || !Number.isFinite(it.opacity)
+          || !Number.isFinite(it.naturalWidth) || !Number.isFinite(it.naturalHeight)
+          || it.naturalWidth <= 0 || it.naturalHeight <= 0) return null
+        // Only the three bundled references and embedded raster images belong in a project.
+        if (!/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(it.src)
+          && !/^(?:\.\/|\/pawboard\/|\/)?demo\/DSC_(8012|8019|8025)\.jpg$/.test(it.src)) return null
+      } else if (it.kind === 'swatch') {
+        if (!color(it.hex) || typeof it.label !== 'string') return null
+      } else if (it.kind === 'note') {
+        if (typeof it.text !== 'string' || !color(it.bgColor) || !color(it.textColor)) return null
+      } else return null
+    }
     const bgTheme: CanvasBgTheme =
-      parsed.bgTheme && parsed.bgTheme in CANVAS_BG_META ? parsed.bgTheme : 'dark-grid'
+      parsed.bgTheme && Object.hasOwn(CANVAS_BG_META, parsed.bgTheme) ? parsed.bgTheme : 'dark-grid'
     return {
       version: 1,
       title: typeof parsed.title === 'string' ? parsed.title : 'Imported Board',
       bgTheme,
       exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : new Date().toISOString(),
-      items: validItems,
+      items: parsed.items,
+      brief: readBrief(parsed.brief),
     }
   } catch {
     return null
@@ -360,7 +383,7 @@ export function parseBoardProjectJson(raw: string): PawBoardProjectFile | null {
  * Export all SwatchBoardItems on the moodboard into a standard GIMP/Krita/Aseprite `.gpl` palette file.
  */
 export function serializeSwatchesToGpl(title: string, items: BoardItem[]): string | null {
-  const swatches = items.filter((i): i is SwatchBoardItem => i.kind === 'swatch')
+  const swatches = items.filter((i): i is SwatchBoardItem => i.kind === 'swatch' && !i.private)
   if (swatches.length === 0) return null
 
   const cleanName = (title || 'PawBoard Palette').replace(/[\r\n]+/g, ' ').trim()

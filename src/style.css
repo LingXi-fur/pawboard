@@ -5,3 +5,58 @@ html, body, #app {
   margin: 0;
   padding: 0;
 }
+
+[data-stage] { touch-action: none; }
+.private-pill {
+  position: absolute; z-index: 1; inset: 4px auto auto 4px; padding: 5px 9px;
+  font: 700 12px system-ui; background: #121826; color: #fcd34d; border-radius: 8px; pointer-events: none;
+}
+.brief-launch, .handoff button, .privacy-toggle, .zoom-key {
+  pointer-events: auto; cursor: pointer; font: 750 12px system-ui;
+  background: #27272a; color: #fafafa; border-radius: 10px; padding: 9px 12px;
+}
+.brief-launch, .handoff .bright { background: #fbbf24; color: #17150c; }
+.brief-launch { min-height: 38px; }
+.zoom-key { padding: 4px 10px; font-size: 17px; }
+.privacy-toggle { color: #a7f3d0; padding: 7px 10px; }
+.privacy-toggle[aria-pressed=true] { color: #fcd34d; }
+.handoff {
+  margin: auto; background: #151518; color: #f4f4f5; width: min(94vw, 870px);
+  max-height: 90dvh; padding: 0; border-radius: 20px; border: 1px solid #3f3f46;
+  font-size: 13px; overscroll-behavior: contain;
+}
+.handoff::backdrop { background: #09090bc7; }
+.handoff button:hover, .brief-launch:hover { filter: brightness(1.18); }
+.handoff button:disabled { opacity: .45; cursor: default; }
+.handoff-head { position: sticky; top: 0; display: flex; align-items: center; padding: 12px 18px; background: #18181b; z-index: 1; justify-content: space-between; border-bottom: 1px solid #303034; }
+.handoff-head h2 { font-size: 17px; font-weight: 800; }
+.handoff h3 { font-weight: 750; }
+.handoff p { font-size: 12px; color: #b4b4bd; line-height: 1.55; margin: 6px 0; }
+.handoff [role=status] { color: #fde68a; }
+.brief-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; padding: 16px 18px; }
+.brief-columns > * { min-width: 0; }
+.brief-field { display: block; margin-bottom: 10px; font-weight: 700; }
+.brief-field input, .brief-field textarea {
+  width: 100%; display: block; background: #0c0c0f; border: 1px solid #404046; border-radius: 10px;
+  padding: 8px 10px; font-size: 14px; font-weight: 450; margin-top: 4px; line-height: 1.4; resize: vertical;
+}
+.handoff-list { max-height: 166px; overflow-y: auto; padding: 3px 0; margin: 5px 0 10px; }
+.handoff-list label { display: flex; align-items: center; padding: 6px 4px; gap: 8px; cursor: pointer; }
+.handoff-list label:hover { background: #27272a; }
+.handoff-list input { width: 18px; height: 18px; accent-color: #fbbf24; flex: none; }
+.handoff-list img, .swatch-sample { width: 25px; height:25px; object-fit: cover; border-radius: 5px; flex: none; }
+.brief-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
+.local-only { padding-top: 12px; border-top: 1px solid #3f3f46; margin-top: 14px; }
+[data-inspector] { max-height: 28dvh; overflow-y: auto; }
+@media (max-width: 715px) {
+  .brief-columns { grid-template-columns: minmax(0,1fr); gap: 12px; padding: 14px; }
+  .brief-field input, .brief-field textarea { font-size: 16px; }
+  .handoff { width: calc(100vw - 16px); max-height: 96dvh; }
+  header > div:first-child { flex: 1; min-width: 0; }
+  header > div:first-child input { width: 100%; min-width: 0; }
+  header > div:last-child { position: fixed; right: 12px; bottom: 12px; }
+  header > div:last-child a { display: none; }
+  header > div:nth-of-type(2) { max-width: 100%; }
+  [data-inspector] { width: calc(100% - 20px); max-width: 520px; bottom: 64px; }
+  footer > div:first-child span:last-child,footer > div:first-child span:nth-last-child(2) { display: none; }
+}
