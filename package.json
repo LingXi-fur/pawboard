@@ -1,6 +1,6 @@
 {
   "name": "pawboard",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": false,
   "type": "module",
   "description": "PawBoard · 开源网页版 PureRef 无限画布灵感板与约稿参考板 — 100% 本地零上传、支持剪贴板粘贴、缩放平移、镜像/灰度明度检查、吸色便签、自动整齐排布与高清合图 PNG 导出",

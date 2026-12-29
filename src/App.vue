@@ -77,7 +77,7 @@ function exportGplPalette() {
   showToast(t('🎨 已导出 .gpl 色板（可直接导入 Krita / GIMP / Aseprite）！', '🎨 Exported .gpl palette for Krita / GIMP / Aseprite!'))
 }
 
-const items = ref<BoardItem[]>(createDemoMoodboard(import.meta.env.BASE_URL))
+const items = ref<BoardItem[]>([])
 const selectedId = ref<string | null>(null)
 const viewport = reactive<BoardViewport>({ panX: 80, panY: 76, zoom: 0.92 })
 
@@ -121,6 +121,12 @@ function restoreBoard() {
   brief.value = old.brief
   selectedId.value = null
   handoff.value?.close()
+  fitAllToScreen()
+}
+function showDemo() {
+  if (items.value.length) return
+  boardRevision++
+  items.value = createDemoMoodboard(import.meta.env.BASE_URL)
   fitAllToScreen()
 }
 function newBoard() {
@@ -194,6 +200,7 @@ async function addImageFiles(files: FileList | File[], dropScreenPt?: { x: numbe
 
   let added = 0
   const revision = boardRevision
+  const startedEmpty = !items.value.length
   const anchor = dropScreenPt
     ? screenToWorld(dropScreenPt.x, dropScreenPt.y, viewport)
     : getViewportCenterWorld()
@@ -230,6 +237,12 @@ async function addImageFiles(files: FileList | File[], dropScreenPt?: { x: numbe
     } catch {
       // skip invalid file
     }
+  }
+  if (added && startedEmpty && !dropScreenPt) {
+    if (added > 1 && items.value.length === added) {
+      items.value = autoArrangeMasonry(items.value, Math.min(3, Math.ceil(Math.sqrt(added))), 24, 330)
+    }
+    fitAllToScreen()
   }
   showToast(t('已添加 ' + added + ' / ' + valid.length + ' 张参考图', 'Added ' + added + ' / ' + valid.length + ' images'))
 }
@@ -654,7 +667,7 @@ onMounted(() => {
   window.addEventListener('paste', onPaste)
   window.addEventListener('keydown', onKeydown)
   window.addEventListener('keyup', onKeyup)
-  setTimeout(fitAllToScreen, 60)
+  fitAllToScreen()
 })
 
 onUnmounted(() => {
@@ -814,6 +827,17 @@ onUnmounted(() => {
         </p>
       </div>
     </div>
+
+    <section v-if="!items.length && !isDraggingFiles" class="empty-board" data-start>
+      <ImagePlus aria-hidden="true" class="mx-auto mb-3 text-amber-300 w-8 h-8" />
+      <h1>{{ t('把参考图放在一起', 'Start a reference board') }}</h1>
+      <p>{{ t('可以选多张，或直接拖进来、粘贴截图。', 'Choose several images, drag files in or paste a screenshot.') }}</p>
+      <button type="button" data-import @click="imageInputRef?.click()">{{ t('添加参考图', 'Add references') }}</button>
+      <div>
+        <button type="button" @click="projectInputRef?.click()">{{ t('打开工程', 'Open file') }}</button>
+        <button type="button" data-demo @click="showDemo">{{ t('看看示例', 'Try demo') }}</button>
+      </div>
+    </section>
 
     <!-- TOP FLOATING TOOLBAR -->
     <header class="fixed top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
