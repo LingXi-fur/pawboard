@@ -41,8 +41,8 @@
   - `I`：点图吸色——点击画板上任意一张图的任意像素，直接生成带 HEX 值的可复制色卡！
   - `P`：一键瀑布流整齐排布（把乱糟糟的图瞬间整理成画廊）
   - `F`：一键全览适配窗口
-  - `N`：新增彩色便签；`R` 旋转 90°；`L` 锁定防误触；`]` / `[` 调整图层前后
-- 💾 **一键导出 `2400px` 高清合图 PNG & 单文件 `.pawboard.json` 工程**：可直接发给画师、装师或摄影师对照，对方拖进 PawBoard 就能继续编辑！
+  - `N`：新增彩色便签；`R` 旋转 90°；`L` 锁定防误触；`]` / `[` 调整图层前后；`T` 三分法/中心构图参考线；`?` 快捷键一览
+- 💾 **一键导出 `2400px` 高清合图 PNG、画师 `.GPL` 色板与单文件 `.pawboard.json` 工程**：排除私密参考后直接发给画师、装师或摄影师对照！
 
 ---
 
@@ -59,9 +59,11 @@ npm run build
 
 ---
 
-## 🐾 同作者 Furry 开源项目家族
+## 🐾 同作者 Furry 开源工具站
 
-- 🐾 [**FurKit · 毛毛工具箱 (12 合 1)**](https://github.com/LingXi-fur/furkit) — 毛选片 / 画框防盗 / 约稿排单 / 电子名片 / 兽聚日程 / 毛料配对 / 兽设卡 / 无料拼版
+更多免费、免登录、本地运行的 Furry 工具已收录在 [**LingXi Furry 开源总站 (11 个工具) →**](https://lingxi-fur.github.io/) · [**上手练习 →**](https://lingxi-fur.github.io/try/)
+
+- 🐾 [**FurKit · 毛毛工具箱 (12 合 1)**](https://github.com/LingXi-fur/furkit) — 现场短码选片返图 / 画框防盗 / 约稿排单 / 电子名片 / 兽聚日程 / 毛料配对 / A4 无料拼版
 - 🎨 [**PawBoard · 网页版 PureRef 无限灵感板**](https://github.com/LingXi-fur/pawboard)（本项目）
 - 🎙️ [**PawTuber · 毛爪互动桌宠 & OBS 直播挂件**](https://github.com/LingXi-fur/pawtuber)
 - 🃏 [**FurDex · 3D 兽设镭射集换闪卡工坊**](https://github.com/LingXi-fur/furdex)

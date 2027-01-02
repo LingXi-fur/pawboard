@@ -17,8 +17,9 @@
 
 ## ✨ Highlights
 
-- **Zero Uploads, Instant Clipboard Paste (`Ctrl/⌘+V`)**: Paste screenshots or drag multiple images straight onto an infinite zoom/pan canvas.
-- **Artist & Photographer Shortcuts**: `H` horizontal flip, `G` / `Shift+G` grayscale value check, `I` click-anywhere eyedropper spawning HEX swatch cards, `N` sticky notes, `P` auto-tidy masonry pack, `F` fit all, `L` lock, `R` rotate.
-- **2400px HD PNG Export & Portable `.pawboard.json` Projects**: Share a single moodboard image or full editable project file with your artist, maker, or photographer.
+- **Zero Uploads, Instant Clipboard Paste (`Ctrl/⌘+V`)**: Start from a clean canvas, paste screenshots or drag multiple images straight onto an infinite zoom/pan board (with mobile pinch controls).
+- **Commission Briefs & Private Reference Exclusion**: Write must-keep traits, do-not-draws and credit rules, mark personal references as private so PNG sheets, TXT briefs and `.GPL` palettes exclude them cleanly.
+- **Artist & Photographer Shortcuts**: `H` horizontal flip, `G` / `Shift+G` grayscale value check, `I` click-anywhere eyedropper spawning HEX swatch cards, `N` sticky notes, `P` auto-tidy masonry pack, `T` Rule-of-Thirds/center guide, `F` fit all, `L` lock, `R` rotate, `?` shortcuts cheat-sheet.
+- **2400px HD PNG, `.GPL` Palette & Portable `.pawboard.json` Projects**: Share clean handoff outputs with your artist, maker, or photographer.
 
-MIT License · Part of the **[LingXi-fur Open-Source Furry Suite](https://github.com/LingXi-fur)**.
+MIT License · Explore all 11 local-first tools at **[LingXi Furry Hub](https://lingxi-fur.github.io/)**.

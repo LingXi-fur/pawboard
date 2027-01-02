@@ -1,0 +1,15 @@
+{
+  "name": "PawBoard · 无限视觉灵感板",
+  "short_name": "PawBoard",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#121316",
+  "theme_color": "#121316",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
